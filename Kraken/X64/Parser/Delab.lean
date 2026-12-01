@@ -743,6 +743,9 @@ private def delabOperation (aw : Width) (w? : Option Width) : X64DelabM (TSyntax
     let op := mkSuffixed `x64_jcc_op "j" ccSfx
     let lbl ← withNaryArg 2 delabIdent
     `(x64_instr| $op:x64_jcc_op $lbl:x64_ident)
+  | Operation.hlt _ =>
+    unless w? == some .W64 do failure
+    `(x64_instr| hlt)
   | Operation.nop _ lenExpr =>
     unless w? == some .W64 do failure
     let some len := evalNat? lenExpr | failure

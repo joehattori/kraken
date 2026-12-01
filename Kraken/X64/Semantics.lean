@@ -379,6 +379,11 @@ inductive Effects
   | done (a : MachineState)
   | unimplemented (msg : String)
   | resolve_label (lbl : Label) (k : Int64 → Effects)
+  /-- `HLT` delegates to the platform. At nonzero CPL it raises `#GP(0)` at
+      `faultPC`. At CPL 0 it parks the processor; `resume` is the fall-through
+      context for interrupt delivery. The platform determines wake-up behavior
+      (Intel SDM Vol. 2, `HLT`). -/
+  | halt (faultPC : Int64) (resume : MachineState)
   | gp_unaligned (addr : BitVec 64) (w : Nat)
   -- loads and stores *outside* the data memory, eg. MMIO, might still affect the data memory:
   -- for instance, MMIO reads/writes at certain device register addresses might change what
@@ -944,6 +949,7 @@ set_option maxHeartbeats 1000000
     jmp (.ofBitVec ra) { s with regs := s.regs.set64 .rsp (rsp + 8) })
   | .cld => next { s with df := false }
   | .std => next { s with df := true }
+  | .hlt => .halt p.lower ⟨s, p.upper⟩
   | nop _ | nopalign _ _ => next s
 
 -- AVX Operations Interpreter
@@ -1105,6 +1111,7 @@ where
     match es with
     | .done s => eval e s until_
     | .unimplemented msg => .error msg
+    | .halt .. => .error "HLT requires a platform model"
     | .resolve_label lbl k =>
       match e.labels.label? lbl with
       | .some a => handleEffects (k a)
@@ -1119,6 +1126,7 @@ where
 
 def Instr.fakeSize (hashOfProgram : UInt64) (i : Instr) : Nat :=
   match i with
+  | .regular _ _ .hlt => 1
   | .regular _ _ (.nop sz) => max 1 sz
   | i => 1 + (hash (hashOfProgram, i) % 15).toNat
 

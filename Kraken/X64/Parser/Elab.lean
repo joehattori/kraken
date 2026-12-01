@@ -836,6 +836,8 @@ def elabInstr (stx : TSyntax `x64_instr) : TermElabM Expr := withRef stx do
       let mk := mkConst ``Operation.jmp
       let target ← elabRelTarget target
       mkAppWidth mk #[target]
+  | `(x64_instr| hlt) =>
+    mkClosedInstr .hlt
   | `(x64_instr| nop) =>
     mkClosedInstr (.nop 1)
   | `(x64_instr| nop $sz:num) => mkClosedInstr (.nop sz.getNat)

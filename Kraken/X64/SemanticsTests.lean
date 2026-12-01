@@ -2,6 +2,16 @@ module
 
 import Kraken.X64.Semantics
 meta import Kraken.X64.Semantics
+import Kraken.X64.Parser
+meta import Kraken.X64.Parser
+
+open Kraken.X64.Parser
+
+-- `HLT` requests a halt after an execute-access check and records the next PC.
+example (s : MachineData) :
+    Instr.interp ⸨instr| hlt ⸩ s ⟨10, 11⟩ (fun _ => .unimplemented "fall-through")
+      (fun _ _ => .unimplemented "jump") =
+    .require_exec_access ⟨10, 11⟩ (fun _ => .halt 10 ⟨s, 11⟩) := rfl
 
 /-! Concrete-evaluation tests of semantics that the native asm tests can't observe. -/
 

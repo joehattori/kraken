@@ -94,6 +94,7 @@ def handleEffects (ds : IncrementerState) (es : Effects)
   match es with
   | .done ms => ok (.mk ms ds)
   | .unimplemented msg => .error msg
+  | .halt .. => .error "HLT requires a platform model"
   | .resolve_label l _ => .error s!"Unresolved label {l}"
   | .gp_unaligned addr w => .error s!"#GP: Memory op at {repr addr} did not have mandatory alignment of {w}"
   | .require_read_access _ cont => handleEffects ds (cont ()) ok
