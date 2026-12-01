@@ -358,7 +358,7 @@ partial def evalSymKStep : Grind.GrindTactic :=
     | .letE _ _ _ body _ => getEffectsState body
     | .mdata _ e => getEffectsState e
     | _ =>
-      if e.isApp && e.getAppFn.isConstOf `Effects.All && e.getAppArgs.size == 3 then
+      if e.isAppOfArity `Effects.All 3 || e.isAppOfArity `Effects.All 4 then
         some e.getAppArgs[2]!
       else
         none

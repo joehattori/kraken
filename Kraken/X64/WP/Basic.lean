@@ -24,13 +24,19 @@ It is an instance implicit parameter so that uses refer implicitly to an ambient
 without users needing to specify it explicitly everywhere.
 -/
 
+/-- Weakest precondition with a terminal halt outcome. In addition to ordinary exits, execution
+    may end in a halt request when `H` holds of the fault address and saved resume state. -/
+@[expose] public def Program.wpWithHalt [Host] (p : Program) (Q : MachineData → Prop)
+    (E : Int64 → MachineData → Prop) (H : Int64 → MachineState → Prop) (s : MachineData) : Prop :=
+  ∀ k, p.IsInfixAt Host.prog k →
+    Eventually (step1WithHalt Host.exe H)
+      (fun st => (st.pc = Host.addrOf (k + p.length) ∧ Q st.data) ∨ E st.pc st.data)
+      ⟨s, Host.addrOf k⟩
+
 /-- Weakest precondition of a `Program` fragment embedded in a host program. -/
 @[expose] public def Program.wp [Host] (p : Program) (Q : MachineData → Prop)
     (E : Int64 → MachineData → Prop) (s : MachineData) : Prop :=
-  ∀ k, p.IsInfixAt Host.prog k →
-    Eventually (step1 Host.exe)
-      (fun st => (st.pc = Host.addrOf (k + p.length) ∧ Q st.data) ∨ E st.pc st.data)
-      ⟨s, Host.addrOf k⟩
+  p.wpWithHalt Q E (fun _ _ => False) s
 
 public theorem Program.wp_mono [Host] {p : Program} {Q₁ Q₂ : MachineData → Prop}
     {E₁ E₂ : Int64 → MachineData → Prop} (hQ : ∀ s, Q₁ s → Q₂ s) (hE : ∀ a s, E₁ a s → E₂ a s)

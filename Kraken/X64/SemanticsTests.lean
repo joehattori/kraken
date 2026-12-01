@@ -1,7 +1,7 @@
 module
 
-import Kraken.X64.Semantics
-meta import Kraken.X64.Semantics
+import Kraken.X64.OmniSemantics
+meta import Kraken.X64.OmniSemantics
 import Kraken.X64.Parser
 meta import Kraken.X64.Parser
 
@@ -12,6 +12,17 @@ example (s : MachineData) :
     Instr.interp ⸨instr| hlt ⸩ s ⟨10, 11⟩ (fun _ => .unimplemented "fall-through")
       (fun _ _ => .unimplemented "jump") =
     .require_exec_access ⟨10, 11⟩ (fun _ => .halt 10 ⟨s, 11⟩) := rfl
+
+-- A halt can satisfy its own postcondition even when an ordinary exit cannot.
+example [Labels] (s : MachineData) :
+    (Instr.interp ⸨instr| hlt ⸩ s ⟨10, 11⟩ (fun s' => .done ⟨s', 11⟩)
+      (fun pc s' => .done ⟨s', pc⟩)).All (fun _ => False)
+      (fun faultPC resume => faultPC = 10 ∧ resume = ⟨s, 11⟩) := by
+  simp [Instr.interp, Operation.interp, Effects.All]
+
+-- The sequential interpretation still rejects halts.
+example [Labels] (s : MachineData) : ¬ (Effects.halt 10 ⟨s, 11⟩).All (fun _ => True) := by
+  simp [Effects.All]
 
 /-! Concrete-evaluation tests of semantics that the native asm tests can't observe. -/
 

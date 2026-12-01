@@ -12,21 +12,25 @@ public import Kraken.X64.Semantics
 
 open Kraken (Layout WellFormedLayout)
 
-@[kstep] def Effects.All [Labels] (post : MachineState → Prop) : Effects → Prop
+/-- Validate ordinary steps with `post` and halt requests with `onHalt`.
+    The sequential semantics reject halt requests by default. -/
+@[kstep] def Effects.All [Labels] (post : MachineState → Prop) (e : Effects)
+    (onHalt : Int64 → MachineState → Prop := fun _ _ => False) : Prop :=
+  match e with
   | .done a => post a
   | .unimplemented _ => False
   | .resolve_label lbl k =>
     match label? lbl with
-    | .some a => (k a).All post
+    | .some a => (k a).All post onHalt
     | .none => False
-  | .halt .. => False
+  | .halt faultPC resume => onHalt faultPC resume
   | .gp_unaligned .. => False
   | .nonmem_load .. => False
   | .nonmem_store .. => False
-  | @Effects.undefined α _ cont => ∀ v: α, (cont v).All post
-  | .require_read_access _ cont => (cont ()).All post
-  | .require_write_access _ cont => (cont ()).All post
-  | .require_exec_access _ cont => (cont ()).All post
+  | @Effects.undefined α _ cont => ∀ v: α, (cont v).All post onHalt
+  | .require_read_access _ cont => (cont ()).All post onHalt
+  | .require_write_access _ cont => (cont ()).All post onHalt
+  | .require_exec_access _ cont => (cont ()).All post onHalt
 
 @[ksimp] theorem Effects.All_resolve_label [Labels] (lbl : Label) (k : Int64 → Effects)
     (post : MachineState → Prop) :
@@ -72,9 +76,14 @@ theorem Effects.All_loadAvx [Labels] {s : MachineData} {addr : BitVec 64} {w : A
   simp only [h]
   exact hk
 
-def step1 (e : Executable) (s : MachineState) (post : @Post MachineState) : Prop :=
+/-- Interpret a step with a terminal halt postcondition in addition to the ordinary continuation. -/
+def step1WithHalt (e : Executable) (onHalt : Int64 → MachineState → Prop)
+    (s : MachineState) (post : @Post MachineState) : Prop :=
   letI := e.labels
-  (Executable.step e s .done).All post
+  (Executable.step e s .done).All post onHalt
+
+def step1 (e : Executable) (s : MachineState) (post : @Post MachineState) : Prop :=
+  step1WithHalt e (fun _ _ => False) s post
 
 theorem Directives.interp_directivesAtAddress_of_zeroSizePrefix
     {p : Program} [l : Layout p] {pc : Int64} {rest : List (Kraken.Sized Directive)}
@@ -112,7 +121,7 @@ theorem eventually_of_interp {p : Program} [l : WellFormedLayout p]
     simpa [hsucc, hsize, inert_of_size_zero hd hsize, Effects.All] using h
   | _ + 1 =>
     refine .step _ post ?_ fun _ => .done _
-    unfold step1 Executable.step
+    unfold step1 step1WithHalt Executable.step
     dsimp only
     rw [Directives.interp_directivesAtAddress_of_zeroSizePrefix
       (Kraken.Program.directivesAtAddress_addrOf p hd (by grind only))]
@@ -143,7 +152,8 @@ instance : HasSubset Labels where
 
 theorem Effects.All_mono_labels {L₁ L₂ : Labels} (hL : L₁ ⊆ L₂)
     {post : MachineState → Prop} (e : Effects)
-    (h : @Effects.All L₁ post e) : @Effects.All L₂ post e := by
+    (h : @Effects.All L₁ post e (fun _ _ => False)) :
+    @Effects.All L₂ post e (fun _ _ => False) := by
   match e with
   | .done _ | .unimplemented _ | .halt .. | .gp_unaligned .. | .nonmem_load .. | .nonmem_store .. => exact h
   | .resolve_label lbl k =>
@@ -202,14 +212,14 @@ theorem Eventually.mono_of_zeroSizePrefix {p q : Program} [Kraken.Layout p] [Kra
   | step s mid_p hstep _ ih =>
     by_cases hpc : Kraken.Program.ContainsAddr p s.pc
     · refine .step s mid_p ?_ ih
-      dsimp only [step1, Executable.step] at hstep ⊢
+      dsimp only [step1, step1WithHalt, Executable.step] at hstep ⊢
       rw [Directives.interp_directivesAtAddress_of_zeroSizePrefix (hdirs s.pc hpc)]
       exact Effects.All_mono_labels hlabels _ hstep
     · have hall0 : Kraken.ZeroSizePrefix (p.toExecutable.directivesAtAddress s.pc) [] :=
         ⟨p.toExecutable.directivesAtAddress s.pc, by simp,
           fun c hc => Classical.byContradiction fun hz =>
             hpc (Kraken.Program.containsAddr_of_mem_directivesAtAddress p hc (Nat.pos_of_ne_zero hz))⟩
-      dsimp only [step1, Executable.step] at hstep
+      dsimp only [step1, step1WithHalt, Executable.step] at hstep
       letI := Executable.labels p.toExecutable
       rw [Directives.interp_directivesAtAddress_of_zeroSizePrefix hall0,
           Directives.interp, Effects.All] at hstep
