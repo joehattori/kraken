@@ -14,6 +14,32 @@ we continue to scale up.
 
 Kraken is a joint project between the Lean FRO, Google, and INRIA.
 
+## Importing an x86-64 ELF assembly source
+
+`Kraken.X64.Parser.Source` imports a whole file containing one AT&T ELF
+section into a `Program`. Paths are relative to the importing Lean file.
+
+```lean
+import Kraken.X64.Parser.Source
+
+def clear : Program :=
+  include_x64_function "../src/clear.S" section ".text.clear" function "clear"
+
+def table : Program :=
+  include_x64_data "../src/table.S" section ".table" align 8 globals ["slot"]
+```
+
+Use the same unpreprocessed input for assembly and verification (for example,
+Clang's `-x assembler` mode). A function file declares an `"ax", @progbits`
+section, then `.global`, `.type`, the function label, its instructions and
+labels, and a closing `.size`. A data file declares an `"aw", @progbits`
+section with a leading `.balign`, followed by labels, `.global` declarations,
+and `.quad` lists of unsigned decimal or hexadecimal literals. Each qword
+occupies eight bytes. The caller supplies a layout with the declared section
+alignment. Unsupported lines, including interior alignment directives, fail
+the import. Declare the assembly files as Lake inputs to the importing
+library so cached proofs track source edits.
+
 ## Design
 
 The distinguishing features of Kraken are as follows.
